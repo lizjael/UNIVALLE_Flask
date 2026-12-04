@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ etiquetas[0] }} | UNIVALLE</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header>
+    <div><small>{{ escenario }}</small><h1>UNIVALLE <span>Red académica</span></h1></div>
+    <nav aria-label="Gestión académica"><a href="{{ volver }}">Volver a {{ etiquetas[0]|lower }}</a></nav>
+</header>
+<main>
+    {% set verbos = {'crear': 'Registrar', 'editar': 'Editar', 'eliminar': 'Eliminar'} %}
+    <section>
+        <h2>{{ verbos[accion] }} {{ etiquetas[1] }}</h2>
+        {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+        {% if accion == 'crear' %}
+            {% if entidad == 'calificaciones' %}
+                <p>Usa el campus y el ID de una inscripción existente. Cada inscripción admite una calificación.</p>
+            {% else %}
+                <p>Usa un ID libre del rango del campus. El ID y el campus quedan fijos después del alta.</p>
+            {% endif %}
+        {% else %}
+            <p>{{ etiquetas[2] }} <strong>{{ ident }}</strong> · {{ nodes[node][0] }}</p>
+        {% endif %}
+
+        <form class="gestion-form" method="post">
+            <input type="hidden" name="csrf" value="{{ session.csrf }}">
+            {% if accion == 'eliminar' %}
+                <p>¿Confirmas la eliminación de este registro?</p>
+                {% if entidad == 'estudiantes' %}<p>Se eliminarán sus datos académicos, de contacto y de finanzas. El estudiante debe estar libre de inscripciones.</p>{% endif %}
+                {% if entidad == 'inscripciones' %}<p>Si tiene una calificación, elimina primero la calificación.</p>{% endif %}
+            {% else %}
+                {% if accion == 'crear' %}
+                    <div class="campos">
+                        <label>Campus
+                            <select name="node" required>
+                                <option value="">Seleccionar campus</option>
+                                {% for n, sede in nodes.items() %}<option value="{{ n }}" {% if n == node %}selected{% endif %}>{{ sede[0] }} ({{ n * 1000 }}–{{ n * 1000 + 999 }})</option>{% endfor %}
+                            </select>
+                        </label>
+                        <label>{{ etiquetas[2] }}<input name="id" type="number" min="1000" max="3999" value="{{ datos.get('id', '') }}" required></label>
+                    </div>
+                {% endif %}
+                {% for titulo, grupo in campos %}
+                    <fieldset>
+                        {% if titulo %}<legend>{{ titulo }}</legend>{% endif %}
+                        <div class="campos">
+                            {% for campo in grupo %}
+                                <label>{{ campo.nombre }}
+                                    <input name="{{ campo.clave }}" type="{{ campo.tipo }}" value="{{ datos.get(campo.clave) if datos.get(campo.clave) is not none else '' }}"
+                                        {% if campo.maximo is not none %}{{ 'max' if campo.tipo == 'number' else 'maxlength' }}="{{ campo.maximo }}"{% endif %}
+                                        {% if campo.minimo is not none %}min="{{ campo.minimo }}"{% endif %}
+                                        {% if campo.paso %}step="{{ campo.paso }}"{% endif %} required>
+                                </label>
+                            {% endfor %}
+                        </div>
+                    </fieldset>
+                {% endfor %}
+            {% endif %}
+            <div class="acciones">
+                <button {% if accion == 'eliminar' %}class="danger"{% endif %}>{{ 'Guardar cambios' if accion == 'editar' else verbos[accion] }}</button>
+                <a href="{{ volver }}">Cancelar</a>
+            </div>
+        </form>
+    </section>
+</main>
+</body>
+</html>

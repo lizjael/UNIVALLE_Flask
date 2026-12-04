@@ -1,19 +1,165 @@
-<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>UNIVALLE | Red académica</title><link rel="stylesheet" href="{{url_for('static',filename='style.css')}}"></head><body>
-{% macro tabla(rows, cols) %}<div class="scroll"><table><thead><tr>{% for k,label in cols %}<th>{{label}}</th>{% endfor %}</tr></thead><tbody>{% for r in rows %}<tr>{% for k,label in cols %}<td>{% if k=='nodo_origen' or k=='id_campus' %}{{nodes.get(r[k], [r[k]])[0]}}{% elif r.get(k) is none %}<span class="muted">—</span>{% else %}{{r[k]}}{% endif %}</td>{% endfor %}</tr>{% else %}<tr><td colspan="{{cols|length}}">Sin registros</td></tr>{% endfor %}</tbody></table></div>{% endmacro %}
-{% macro origen(k) %}{% if sources.get(k)=='central' %}<span class="good">Vista central SQL Server</span>{% elif sources.get(k)=='local_partial' %}<span class="bad">PARCIAL · {{available}}/3 nodos · unión local en Python</span>{% elif sources.get(k)=='local_all' %}<span class="bad">Lecturas físicas 3/3 · vista central no verificada</span>{% else %}<span class="bad">No disponible</span>{% endif %}{% endmacro %}
-{% set academic=[('id_estudiante','ID'),('codigo','Código'),('nombre','Nombre'),('apellido','Apellido'),('carrera','Carrera'),('semestre','Semestre'),('id_campus','Campus')] %}
-{% set contact=[('id_estudiante','ID'),('ci','CI ficticio'),('direccion','Dirección'),('telefono','Teléfono'),('correo_personal','Correo')] %}
-{% set finance=[('id_estudiante','ID'),('tipo_beca','Beca'),('estado_solvencia','Solvencia')] %}
-<header><div><small>BASE DE DATOS III / CASO 3</small><h1>UNIVALLE <span>Red académica</span></h1></div><nav>{% for k,v in modes.items() %}<a class="{{'active' if mode==k else ''}}" href="{{url_for('index',mode=k)}}">{{v}}</a>{% endfor %}</nav></header>
-<main><div class="intro"><h2>Escenario {{modes[mode]|lower}}</h2><p>Coordinador SQL Server · academica_{{mode}} · consultas en vivo, sin copiar datos.</p><a class="refresh" href="{{url_for('index',mode=mode)}}">Actualizar lecturas</a></div>
-<div class="nodes">{% for s in statuses %}<article><small>NODO {{s.node}} {% if s.node==1 %} / CENTRAL{% endif %}</small><h3>{{nodes[s.node][0]}}</h3><p>{{engine(mode,s.node)}} · {{nodes[s.node][2]}}</p><b class="{{'good' if s.ok else 'bad'}}">{{'Lectura confirmada' if s.ok else 'No disponible (lectura fallida)'}}</b>{% if s.ok %}<p>{{s.data.academic|length}} estudiantes · {{s.data.enroll|length}} inscripciones</p><p>{{s.ms}} ms (lecturas locales)</p><details><summary>Ver fragmento académico físico</summary>{{tabla(s.data.academic,academic)}}</details>{% endif %}</article>{% endfor %}</div>
-{% for cat,msg in get_flashed_messages(with_categories=true) %}<p class="notice {{cat}}">{{msg}}</p>{% endfor %}
-{% if errors or available < 3 %}<div class="notice error"><b>{{'MODO DEGRADADO' if available < 3 else 'VISTAS CENTRALES O VALIDACIÓN INCOMPLETAS'}} · {{available}}/3 nodos con lectura confirmada.</b><p>Los resultados parciales no representan el total institucional. Las vistas dependientes de nodos sin respuesta se omiten. La validación global queda suspendida. Actualiza después de reconectar.</p>{% if errors %}<details><summary>Detalle de consultas omitidas o fallidas</summary>{{errors|join(' · ')}}</details>{% endif %}</div>{% else %}<p class="notice">3/3 nodos con lectura confirmada. Vistas centrales consultadas.</p>{% endif %}
-<div class="metrics">{% for k,label in [('academic','Estudiantes'),('full','Reconstruidos'),('enroll','Inscripciones'),('grades','Calificaciones')] %}<article><small>{{label}}</small><strong>{{g[k]|length if k in g else '—'}}</strong><small>{{origen(k)}}</small></article>{% endfor %}</div>
-<section><h2>Nueva inscripción</h2><p>Escritura en el gestor del campus elegido. Usa un ID libre del rango del nodo y un estudiante existente. La nota puede quedar pendiente.</p><form method="post" action="{{url_for('enrollment')}}"><input type="hidden" name="csrf" value="{{session.csrf}}"><input type="hidden" name="mode" value="{{mode}}"><label>Campus<select name="node">{% for n,v in nodes.items() %}<option value="{{n}}" {% if not (statuses|selectattr('node','equalto',n)|selectattr('ok')|list) %}disabled{% endif %}>{{v[0]}}{% if not (statuses|selectattr('node','equalto',n)|selectattr('ok')|list) %} · no disponible{% endif %}</option>{% endfor %}</select></label><label>ID inscripción<input type="number" name="id" required min="1000" max="3999"></label><label>ID estudiante<input type="number" name="student" required min="1000" max="3999"></label><label>Asignatura<input name="subject" required maxlength="80"></label><label>Gestión<input name="term" required maxlength="10" value="2026-2"></label><button {% if available==0 %}disabled{% endif %}>Registrar inscripción</button></form></section>
-<section><h2>Horizontal · inscripciones</h2><p>{{origen('enroll')}}. — indica dato no disponible o nota pendiente.</p>{% if 'enroll' in g %}{{tabla(enroll,[('id_inscripcion','Inscripción'),('id_estudiante','ID estudiante'),('estudiante','Estudiante'),('asignatura','Asignatura'),('gestion','Gestión'),('nota','Nota'),('nodo_origen','Origen')])}}{% else %}<p>Vista no disponible.</p>{% endif %}<details><summary>Calificaciones · fragmentación derivada</summary><p>{{origen('grades')}}</p>{% if 'grades' in g %}{{tabla(g.grades,[('id_inscripcion','Inscripción'),('nota','Nota'),('nodo_origen','Origen')])}}{% else %}Vista no disponible.{% endif %}</details></section>
-<section><h2>Académico · unión de fragmentos físicos</h2><p>{{origen('academic')}}</p>{% if 'academic' in g %}{{tabla(g.academic,academic+[('nodo_origen','Origen')])}}{% else %}Vista no disponible.{% endif %}</section>
-<section><h2>Vertical · contacto + finanzas</h2><details open><summary>Contacto físico · Liz</summary>{% if 'contact' in vertical %}{{tabla(vertical.contact,contact)}}{% else %}No disponible.{% endif %}</details><details><summary>Finanzas físicas · Yamil</summary>{% if 'finance' in vertical %}{{tabla(vertical.finance,finance)}}{% else %}No disponible.{% endif %}</details><details><summary>JOIN distribuido · vista administrativa</summary><p>{{origen('vertical')}}</p>{% if 'vertical' in g %}{{tabla(g.vertical,contact+finance[1:])}}{% else %}Vista no disponible.{% endif %}</details></section>
-<section><h2>Híbrida · reconstrucción completa</h2><p>UNION ALL + JOIN · vista v_estudiante_completo · {{origen('full')}}</p>{% if 'full' in g %}{{tabla(g.full,academic+contact[1:]+finance[1:]+[('nodo_origen','Origen')])}}{% else %}Vista no disponible.{% endif %}</section>
-<section><div class="sectionhead"><h2>Comprobaciones</h2><span>{{elapsed}} ms · lectura y consolidación</span></div><p>Comparaciones con fragmentos físicos y claves iniciales. Ejecutar sin escrituras concurrentes; no existe una instantánea global.</p>{% for name,ok,detail in results %}<div class="check"><div><b>{{name}}</b><div class="muted">{{detail}}</div></div><b class="{{'good' if ok else 'bad'}}">{{'Correcto' if ok else 'Revisar'}}</b></div>{% else %}<p>No evaluadas: no se puede verificar la integridad global sin todas las lecturas y vistas centrales.</p>{% endfor %}<details><summary>Réplica completa · catálogo Campus</summary><p>{{origen('replicas')}}</p>{% if 'replicas' in g %}{{tabla(g.replicas,[('id_campus','Campus'),('nombre','Nombre'),('nodo_origen','Nodo que conserva la copia')])}}{% else %}Vista no disponible.{% endif %}</details></section>
-<footer>Prototipo académico · datos ficticios · aplicación local en Liz.</footer></main></body></html>
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>UNIVALLE | Red académica</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+{% macro tabla(rows, cols, entidad=none) %}
+    <div class="scroll"><table>
+        <thead><tr>
+            {% for k, label in cols %}<th scope="col">{{ label }}</th>{% endfor %}
+            {% if entidad %}<th scope="col">Acciones</th>{% endif %}
+        </tr></thead>
+        <tbody>
+            {% for r in rows %}
+                <tr>
+                    {% for k, label in cols %}
+                        <td>{% if r.get(k) is none %}<span class="muted">-</span>{% elif k in ('nodo_origen', 'id_campus') %}{{ nodes.get(r[k], [r[k]])[0] }}{% else %}{{ r[k] }}{% endif %}</td>
+                    {% endfor %}
+                    {% if entidad %}
+                        {% set ident = r.id_estudiante if entidad == 'estudiantes' else r.id_inscripcion %}
+                        {% set node = r.nodo_origen %}
+                        <td>
+                            {% if node in nodes and ident // 1000 == node %}
+                                <div class="acciones">
+                                    <a href="{{ url_for('gestion.formulario', entidad=entidad, accion='editar', node=node, ident=ident, mode=mode) }}" aria-label="Editar registro {{ ident }}">Editar</a>
+                                    <a class="danger-link" href="{{ url_for('gestion.formulario', entidad=entidad, accion='eliminar', node=node, ident=ident, mode=mode) }}" aria-label="Eliminar registro {{ ident }}">Eliminar</a>
+                                </div>
+                            {% else %}<span class="muted">Revisar ubicación</span>{% endif %}
+                        </td>
+                    {% endif %}
+                </tr>
+            {% else %}<tr><td colspan="{{ cols|length + (1 if entidad else 0) }}">Sin registros</td></tr>{% endfor %}
+        </tbody>
+    </table></div>
+{% endmacro %}
+{% macro origen(k) %}
+    {% if sources.get(k) == 'central' %}<span class="good">Vista central SQL Server</span>
+    {% elif sources.get(k) == 'local_partial' %}<span class="bad">PARCIAL · {{ available }}/3 nodos · unión local en Python</span>
+    {% elif sources.get(k) == 'local_all' %}<span class="bad">Lecturas físicas 3/3 · vista central no verificada</span>
+    {% else %}<span class="bad">No disponible</span>{% endif %}
+{% endmacro %}
+{% macro seccion_crud(entidad, titulo, accion) %}
+    <div class="sectionhead">
+        <h2>{{ titulo }}</h2>
+        <a class="button-link" href="{{ url_for('gestion.formulario', entidad=entidad, accion='crear', mode=mode) }}">{{ accion }}</a>
+    </div>
+{% endmacro %}
+{% macro comprobaciones(items, referencia=false) %}
+    {% for name, ok, detail in items %}
+        <div class="check">
+            <div><b>{{ name }}</b><div class="muted">{{ detail }}</div></div>
+            <b class="{{ 'good' if ok else ('muted' if referencia else 'bad') }}">{{ 'Correcto' if ok else ('Difiere' if referencia else 'Revisar') }}</b>
+        </div>
+    {% endfor %}
+{% endmacro %}
+
+{% set academic = [('id_estudiante', 'ID'), ('codigo', 'Código'), ('nombre', 'Nombre'), ('apellido', 'Apellido'), ('carrera', 'Carrera'), ('semestre', 'Semestre'), ('id_campus', 'Campus')] %}
+{% set contact = [('id_estudiante', 'ID'), ('ci', 'CI ficticio'), ('direccion', 'Dirección'), ('telefono', 'Teléfono'), ('correo_personal', 'Correo')] %}
+{% set finance = [('id_estudiante', 'ID'), ('tipo_beca', 'Beca'), ('estado_solvencia', 'Solvencia')] %}
+{% set inscriptions = [('id_inscripcion', 'Inscripción'), ('id_estudiante', 'ID estudiante'), ('estudiante', 'Estudiante'), ('asignatura', 'Asignatura'), ('gestion', 'Gestión'), ('nota', 'Nota'), ('nodo_origen', 'Origen')] %}
+{% set grades = [('id_inscripcion', 'Inscripción'), ('nota', 'Nota'), ('nodo_origen', 'Origen')] %}
+
+<header>
+    <div><small>BASE DE DATOS III / CASO 3</small><h1>UNIVALLE <span>Red académica</span></h1></div>
+    <nav aria-label="Escenario">{% for k, v in modes.items() %}<a class="{{ 'active' if mode == k else '' }}" href="{{ url_for('index', mode=k) }}">{{ v }}</a>{% endfor %}</nav>
+</header>
+<main>
+    <div class="intro">
+        <h2>Escenario {{ modes[mode]|lower }}</h2>
+        <p>Coordinador SQL Server · academica_{{ mode }} · consultas en vivo, sin copiar datos.</p>
+        <a class="refresh" href="{{ url_for('index', mode=mode) }}">Actualizar lecturas</a>
+    </div>
+    <nav class="secciones" aria-label="Secciones de la aplicación">
+        <a href="#estudiantes">Estudiantes</a><a href="#inscripciones">Inscripciones</a><a href="#calificaciones">Calificaciones</a><a href="#verificacion">Completitud y disyunción</a>
+    </nav>
+    <div class="nodes">
+        {% for s in statuses %}
+            <article>
+                <small>NODO {{ s.node }} {% if s.node == 1 %} / CENTRAL{% endif %}</small>
+                <h3>{{ nodes[s.node][0] }}</h3><p>{{ engine(mode, s.node) }} · {{ nodes[s.node][2] }}</p>
+                <b class="{{ 'good' if s.ok else 'bad' }}">{{ 'Lectura confirmada' if s.ok else 'No disponible (lectura fallida)' }}</b>
+                {% if s.ok %}
+                    <p>{{ s.data.academic|length }} estudiantes · {{ s.data.enroll|length }} inscripciones</p>
+                    <p>{{ s.ms }} ms (lecturas locales)</p>
+                    <details><summary>Ver fragmento académico físico</summary>{{ tabla(s.data.academic, academic) }}</details>
+                {% endif %}
+            </article>
+        {% endfor %}
+    </div>
+    <div id="mensajes" aria-live="polite">
+        {% for cat, msg in get_flashed_messages(with_categories=true) %}<p class="notice {{ cat }}">{{ msg }}</p>{% endfor %}
+    </div>
+    {% if errors or available < 3 %}
+        <div class="notice error">
+            <b>{{ 'MODO DEGRADADO' if available < 3 else 'VISTAS CENTRALES O VALIDACIÓN INCOMPLETAS' }} · {{ available }}/3 nodos con lectura confirmada.</b>
+            <p>Los resultados parciales no representan el total institucional. Las vistas dependientes de nodos sin respuesta se omiten. La validación global queda suspendida. Actualiza después de reconectar.</p>
+            {% if errors %}<details><summary>Detalle de consultas omitidas o fallidas</summary>{{ errors|join(' · ') }}</details>{% endif %}
+        </div>
+    {% else %}<p class="notice">3/3 nodos con lectura confirmada. Vistas centrales consultadas.</p>{% endif %}
+
+    <div class="metrics">
+        {% for k, label in [('academic', 'Estudiantes'), ('full', 'Reconstruidos'), ('enroll', 'Inscripciones'), ('grades', 'Calificaciones')] %}
+            <article><small>{{ label }}</small><strong>{{ g[k]|length if k in g else '-' }}</strong><small>{{ origen(k) }}</small></article>
+        {% endfor %}
+    </div>
+    <section id="estudiantes">
+        {{ seccion_crud('estudiantes', 'Estudiantes', 'Registrar estudiante') }}
+        <p>Fragmentos académicos · {{ origen('academic') }}</p>
+        {% if 'academic' in g %}{{ tabla(g.academic, academic + [('nodo_origen', 'Origen')], 'estudiantes') }}{% else %}<p>Vista no disponible.</p>{% endif %}
+    </section>
+    <section id="inscripciones">
+        {{ seccion_crud('inscripciones', 'Inscripciones', 'Registrar inscripción') }}
+        <p>Fragmentación horizontal · {{ origen('enroll') }}. El guion indica una nota pendiente o un dato no disponible.</p>
+        {% if 'enroll' in g %}{{ tabla(enroll, inscriptions, 'inscripciones') }}{% else %}<p>Vista no disponible.</p>{% endif %}
+    </section>
+    <section id="calificaciones">
+        {{ seccion_crud('calificaciones', 'Calificaciones', 'Registrar calificación') }}
+        <p>Fragmentación horizontal derivada · {{ origen('grades') }}</p>
+        {% if 'grades' in g %}{{ tabla(g.grades, grades, 'calificaciones') }}{% else %}<p>Vista no disponible.</p>{% endif %}
+    </section>
+    <section id="verificacion">
+        <div class="sectionhead"><h2>Completitud y disyunción</h2><span>{{ elapsed }} ms · lectura y consolidación</span></div>
+        {% if results %}
+            <h3>Completitud</h3>
+            <p>Compara las claves de los fragmentos físicos con las vistas centrales y verifica que cada estudiante tenga contacto y finanzas.</p>
+            {{ comprobaciones(results.completitud) }}
+            <h3 class="subseccion">Disyunción</h3>
+            <p>Verifica que cada clave horizontal aparezca una sola vez y esté en su nodo. Contacto y finanzas comparten la clave del estudiante.</p>
+            {{ comprobaciones(results.disyuncion) }}
+            <details>
+                <summary>Reconstrucción, referencias entre tablas y réplica</summary>
+                {{ comprobaciones(results.reconstruccion) }}
+            </details>
+            <details>
+                <summary>Comparación histórica con la carga inicial</summary>
+                <p>La referencia describe los datos de la exposición. Las ediciones y bajas posteriores pueden producir diferencias.</p>
+                {{ comprobaciones(results.referencia, true) }}
+            </details>
+            <p class="muted subseccion">Para comparar resultados, actualiza la página cuando terminen las escrituras en los nodos.</p>
+        {% else %}
+            <p>No evaluadas. Se requieren las lecturas de los tres nodos y las vistas centrales.</p>
+        {% endif %}
+    </section>
+    <section>
+        <h2>Vertical · contacto y finanzas</h2>
+        <details open><summary>Contacto físico · Liz</summary>{% if 'contact' in vertical %}{{ tabla(vertical.contact, contact) }}{% else %}No disponible.{% endif %}</details>
+        <details><summary>Finanzas físicas · Yamil</summary>{% if 'finance' in vertical %}{{ tabla(vertical.finance, finance) }}{% else %}No disponible.{% endif %}</details>
+        <details><summary>JOIN distribuido · vista administrativa</summary><p>{{ origen('vertical') }}</p>{% if 'vertical' in g %}{{ tabla(g.vertical, contact + finance[1:]) }}{% else %}Vista no disponible.{% endif %}</details>
+    </section>
+    <section>
+        <h2>Híbrida · reconstrucción completa</h2>
+        <p>UNION ALL + JOIN · v_estudiante_completo · {{ origen('full') }}</p>
+        {% if 'full' in g %}{{ tabla(g.full, academic + contact[1:] + finance[1:] + [('nodo_origen', 'Origen')]) }}{% else %}Vista no disponible.{% endif %}
+        <details>
+            <summary>Réplica completa · catálogo Campus</summary><p>{{ origen('replicas') }}</p>
+            {% if 'replicas' in g %}{{ tabla(g.replicas, [('id_campus', 'Campus'), ('nombre', 'Nombre'), ('nodo_origen', 'Nodo que conserva la copia')]) }}{% else %}Vista no disponible.{% endif %}
+        </details>
+    </section>
+    <footer>Prototipo académico · datos ficticios · aplicación local en Liz.</footer>
+</main>
+</body>
+</html>

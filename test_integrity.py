@@ -1,5 +1,5 @@
 import unittest
-from integrity import checks
+from integrity import CONTACT, FIN, check_groups, checks
 class TestIntegrity(unittest.TestCase):
     def test_reference_and_new_enrollment(self):
         local={}; contact=[]; finance=[]; reference=[]
@@ -17,4 +17,11 @@ class TestIntegrity(unittest.TestCase):
         g['vertical']=reference.copy(); g['full']=[dict(r,**{k:v for k,v in a.items() if k!='id_estudiante'}) for r,a in zip(g['academic'],reference)]
         self.assertTrue(all(ok for _,ok,_ in checks(g,local,contact,finance,reference)))
         g['enroll'].pop(); self.assertFalse(dict((name,ok) for name,ok,_ in checks(g,local,contact,finance,reference))['Reconstrucción horizontal: inscripciones'])
+        local[2]['academic'].append(dict(local[1]['academic'][0]))
+        grupos = check_groups(g, local, contact, finance, reference, set(CONTACT) | {'extra'}, set(FIN) | {'extra'})
+        completitud = {nombre: ok for nombre, ok, _ in grupos['completitud']}
+        disyuncion = {nombre: ok for nombre, ok, _ in grupos['disyuncion']}
+        self.assertFalse(completitud['Inscripciones'])
+        self.assertFalse(disyuncion['Disyunción y ubicación de estudiantes'])
+        self.assertFalse(disyuncion['Disyunción vertical: atributos compartidos'])
 if __name__=='__main__': unittest.main()
